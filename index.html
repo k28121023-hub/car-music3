@@ -498,46 +498,11 @@
   }
 
   function isCarCompetingAhead(car) {
-    if (car.finished) return false;
+    // Earlier finishers and rivals waiting to enter retain their places.
+    if (car.finished || !car.hasEnteredRace || (car.hiddenBoss && !bossActivated)) return true;
 
-    // Hidden boss still counts as ahead before activation.
-    if (car.hiddenBoss && !bossActivated) return true;
-
-    // Cars that have not appeared yet still count ahead, but they cannot cause
-    // sudden rank gains because they stay ahead until they actually enter the race.
-    if (!isCarUnlocked(car) || !car.hasEnteredRace) {
-      if (typeof car.rankAhead !== 'boolean') car.rankAhead = true;
-      return car.rankAhead;
-    }
-
-    const racePos = (typeof car.raceProgress === 'number') ? car.raceProgress : (car.progress || 0);
-
-    // Sensitive but stable pass detection:
-    // rank improves as soon as the player's rear clears the enemy front by 0.35m.
-    // rank worsens only if the enemy rear clears the player's front by 0.9m.
-    const PLAYER_HALF_LEN = 2.2;
-    const ENEMY_HALF_LEN = 2.4;
-    const PASS_CLEARANCE = 0.15;
-    const REPASS_CLEARANCE = 0.9;
-
-    const playerFront = playerProgress + PLAYER_HALF_LEN;
-    const playerRear  = playerProgress - PLAYER_HALF_LEN;
-    const enemyFront  = racePos + ENEMY_HALF_LEN;
-    const enemyRear   = racePos - ENEMY_HALF_LEN;
-
-    if (typeof car.rankAhead !== 'boolean') car.rankAhead = true;
-
-    if (car.rankAhead) {
-      if (playerRear >= enemyFront + PASS_CLEARANCE) {
-        car.rankAhead = false;
-      }
-    } else {
-      if (enemyRear >= playerFront + REPASS_CLEARANCE) {
-        car.rankAhead = true;
-      }
-    }
-
-    return car.rankAhead;
+    // Match the same distance comparison used to draw cars ahead of the player.
+    return (car.raceProgress ?? car.progress ?? 0) > playerProgress;
   }
 
   function getPlayerPlaceEstimate() {
@@ -599,7 +564,6 @@
         boss.revealAt = 0;
         boss.revealSpeed = 0;
         boss.hasEnteredRace = true;
-        boss.rankAhead = true;
         boss.raceProgress = Math.max((boss.raceProgress || boss.progress || 0), playerProgress + 240);
         boss.progress = boss.raceProgress;
         boss.lane = [-0.72, -0.28, 0.18, 0.62][Math.floor(Math.random() * 4)];
@@ -641,7 +605,6 @@
     nextCar.revealAt = 0;
     nextCar.revealSpeed = 0;
     nextCar.hasEnteredRace = true;
-    nextCar.rankAhead = true;
 
     const laneChoices = [-0.82, -0.46, -0.08, 0.32, 0.76];
     nextCar.lane = laneChoices[Math.floor(Math.random() * laneChoices.length)];
@@ -846,7 +809,6 @@
       finishPlace: null,
       raceProgress: cfg.startAhead,
       rankProgress: cfg.startAhead,
-      rankAhead: true,
       hasEnteredRace: (cfg.revealAt || 0) === 0 && (cfg.revealSpeed || 0) === 0
     }));
   }
@@ -1042,7 +1004,6 @@
           const entryGap = car.absSpeed >= 295 ? 140 : (car.absSpeed >= 250 ? 120 : 95);
           car.raceProgress = Math.max((typeof car.raceProgress === 'number' ? car.raceProgress : car.progress), playerProgress + entryGap);
           car.progress = car.raceProgress;
-          car.rankAhead = true;
           car.hasEnteredRace = true;
         }
 
@@ -1134,8 +1095,7 @@
       }
     }
 
-    // Update live rank only after all race positions have been advanced this frame,
-    // using the same front/rear-distance rank logic.
+    // Update live rank only after all race positions have been advanced this frame.
     liveRankCache = clamp(getImmediatePlayerRank(), 1, maxEnemyCars + 1);
 
     updateUI();
